@@ -1,0 +1,52 @@
+name: Build LocCheck
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # If this runner label is unavailable, change to macos-15 or macos-14.
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip source
+        run: |
+          unzip -q loccheck_src.zip
+          ls -la LocCheck-main
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: |
+          cd LocCheck-main
+          xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          cd LocCheck-main
+          xcodebuild build \
+            -project LocCheck.xcodeproj \
+            -scheme LocCheck \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package IPA
+        run: |
+          cd LocCheck-main
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/LocCheck.app build/Payload/
+          (cd build && zip -qry LocCheck.ipa Payload)
+          ls -lh build/LocCheck.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocCheck-ipa
+          path: LocCheck-main/build/LocCheck.ipa
+          if-no-files-found: error
